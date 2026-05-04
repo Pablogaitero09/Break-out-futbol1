@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Breakout Fútbol</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+
+body {
+  font-family: 'Segoe UI', Arial, sans-serif;
+  background: #0a1f0e;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+/* ── PANTALLAS ── */
+.screen {
+  display: none;
+  width: 620px;
+  min-height: 480px;
+  position: relative;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 32px;
+  animation: fadeIn .35s ease;
+}
+.screen.active { display: flex; }
+
+@keyframes fadeIn { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+
+/* ── FONDO CAMPO ── */
+.field-bg {
+  position: fixed; inset: 0;
+  background: radial-gradient(ellipse at 50% 110%, #1a4a25 0%, #0a1f0e 65%);
+  z-index: 0;
+}
+.field-lines {
+  position: fixed; inset: 0;
+  z-index: 0;
+  opacity: .06;
+  background:
+    repeating-linear-gradient(90deg, #fff 0 1px, transparent 1px 60px),
+    repeating-linear-gradient(0deg,  #fff 0 1px, transparent 1px 60px);
+}
+.screen { z-index: 1; }
+
+/* ── TARJETA CONTENEDOR ── */
+.card {
+  background: rgba(10,31,14,0.82);
+  border: 1px solid rgba(93,202,165,0.25);
+  border-radius: 18px;
+  width: 100%;
+  padding: 28px 30px;
+  backdrop-filter: blur(4px);
+  box-shadow: 0 8px 40px rgba(0,0,0,0.5), 0 0 0 1px rgba(93,202,165,0.1);
+}
+
+/* ── TIPOGRAFÍA ── */
+h1 { font-size: 28px; color: #fff; font-weight: 700; text-align: center; line-height: 1.3; }
+h2 { font-size: 20px; color: #5DCAA5; font-weight: 700; margin-bottom: 6px; }
+.subtitle { font-size: 14px; color: rgba(255,255,255,0.55); text-align: center; margin-top: 6px; }
+p  { font-size: 15px; color: rgba(255,255,255,0.8); line-height: 1.7; }
+
+/* ── PROGRESO ── */
+.progress-bar {
+  display: flex; gap: 8px; justify-content: center;
+  margin-bottom: 18px;
+}
+.step-dot {
+  width: 34px; height: 34px; border-radius: 50%;
+  border: 2px solid rgba(255,255,255,0.2);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 16px; color: rgba(255,255,255,0.3);
+  transition: all .3s;
+}
+.step-dot.done  { background: #1D9E75; border-color: #1D9E75; color: #fff; }
+.step-dot.active{ border-color: #5DCAA5; color: #5DCAA5; box-shadow: 0 0 12px rgba(93,202,165,0.4); }
+
+/* ── RETO BADGE ── */
+.reto-badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: rgba(93,202,165,0.12); border: 1px solid rgba(93,202,165,0.3);
+  color: #5DCAA5; font-size: 12px; font-weight: 700; letter-spacing: 1px;
+  padding: 4px 12px; border-radius: 20px; margin-bottom: 14px;
+  text-transform: uppercase;
+}
+
+/* ── PREGUNTA ── */
+.question-text {
+  font-size: 17px; color: #fff; font-weight: 600;
+  margin-bottom: 18px; line-height: 1.5; text-align: center;
+}
+
+/* ── OPCIONES ── */
+.options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; margin-bottom: 16px; }
+.opt-btn {
+  padding: 12px 14px;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 10px;
+  color: #fff; font-size: 14px; font-weight: 500;
+  cursor: pointer; transition: all .2s; text-align: center;
+}
+.opt-btn:hover { background: rgba(93,202,165,0.15); border-color: #5DCAA5; transform: translateY(-1px); }
+.opt-btn.correct { background: rgba(29,158,117,0.35); border-color: #1D9E75; color: #5DCAA5; pointer-events: none; }
+.opt-btn.wrong   { background: rgba(216,90,48,0.25);  border-color: #D85A30; color: #D85A30;  pointer-events: none; }
+.opt-btn.disabled{ opacity:.45; pointer-events: none; }
+
+/* ── INPUT CÓDIGO ── */
+.code-input-wrap { display: flex; gap: 10px; margin-bottom: 16px; }
+.code-input {
+  flex: 1; padding: 13px 16px;
+  background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.2);
+  border-radius: 10px; color: #fff; font-size: 20px;
+  letter-spacing: 6px; font-weight: 700; text-align: center;
+  text-transform: uppercase; outline: none;
+  transition: border-color .2s;
+}
+.code-input:focus { border-color: #5DCAA5; }
+.code-input.error { border-color: #D85A30; animation: shake .3s; }
+.code-input.success { border-color: #1D9E75; }
+@keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-6px)} 75%{transform:translateX(6px)} }
+
+/* ── ORDENAR ── */
+.sort-items { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+.sort-item {
+  display: flex; align-items: center; gap: 10px;
+  background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 10px; padding: 10px 14px;
+  cursor: grab; color: #fff; font-size: 14px; font-weight: 500;
+  user-select: none; transition: all .2s;
+}
+.sort-item:hover { border-color: #5DCAA5; }
+.sort-item.dragging { opacity: .5; }
+.sort-handle { color: rgba(255,255,255,0.3); font-size: 18px; cursor: grab; }
+
+/* ── EMPAREJAR ── */
+.match-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+.match-col { display: flex; flex-direction: column; gap: 8px; }
+.match-item {
+  padding: 10px 14px; border-radius: 10px; font-size: 13px; font-weight: 600;
+  border: 2px solid transparent; cursor: pointer; transition: all .2s;
+  text-align: center;
+}
+.match-left  { background: rgba(55,138,221,0.15); border-color: rgba(55,138,221,0.3); color: #85B7EB; }
+.match-right { background: rgba(93,202,165,0.1);  border-color: rgba(93,202,165,0.25); color: #5DCAA5; }
+.match-item.selected { border-color: #fff; color: #fff; transform: scale(1.03); }
+.match-item.matched  { opacity: .5; pointer-events: none; border-style: dashed; }
+.match-item.wrong-flash { animation: wrongFlash .4s; }
+@keyframes wrongFlash { 0%,100%{background:rgba(216,90,48,0.15)} 50%{background:rgba(216,90,48,0.4)} }
+
+/* ── FEEDBACK ── */
+.feedback {
+  font-size: 14px; font-weight: 600; text-align: center;
+  min-height: 22px; margin-bottom: 8px; transition: all .3s;
+}
+.feedback.ok  { color: #5DCAA5; }
+.feedback.err { color: #D85A30; }
+
+/* ── BOTONES ── */
+.btn {
+  padding: 13px 32px; border-radius: 30px;
+  font-size: 15px; font-weight: 700; cursor: pointer;
+  border: none; transition: all .2s; letter-spacing: .5px;
+}
+.btn-primary { background: #1D9E75; color: #fff; }
+.btn-primary:hover { background: #0F6E56; transform: scale(1.03); }
+.btn-secondary {
+  background: transparent; color: rgba(255,255,255,0.6);
+  border: 1px solid rgba(255,255,255,0.2);
+}
+.btn-secondary:hover { color: #fff; border-color: #fff; }
+
+/* ── PISTA ── */
+.pista-box {
+  background: rgba(186,117,23,0.15); border: 1px solid rgba(186,117,23,0.4);
+  border-radius: 10px; padding: 10px 14px; margin-bottom: 14px;
+  color: #FAC775; font-size: 13px; display: none;
+}
+.pista-box.visible { display: block; }
+
+/* ── INTENTO ── */
+.intentos { font-size: 12px; color: rgba(255,255,255,0.4); text-align: center; margin-bottom: 10px; }
+
+/* ── CAJA FINAL ── */
+.box-container {
+  display: flex; flex-direction: column; align-items: center;
+  gap: 16px; padding: 10px 0;
+}
+.lockbox {
+  width: 160px; height: 160px; position: relative;
+  display: flex; align-items: center; justify-content: center;
+}
+.lockbox-svg { width: 100%; height: 100%; }
+.combo-inputs { display: flex; gap: 10px; }
+.combo-digit {
+  width: 52px; height: 64px;
+  background: rgba(255,255,255,0.08);
+  border: 2px solid rgba(255,255,255,0.2);
+  border-radius: 10px; color: #fff;
+  font-size: 28px; font-weight: 700; text-align: center;
+  outline: none; letter-spacing: 0;
+  transition: border-color .2s;
+}
+.combo-digit:focus { border-color: #5DCAA5; }
+
+/* ── VICTORIA ── */
+.confetti-area { font-size: 42px; text-align: center; animation: bounce 1s infinite alternate; }
+@keyframes bounce { from{transform:scale(1)} to{transform:scale(1.12)} }
+.trofeo { font-size: 80px; animation: bounce 1.2s infinite alternate; margin: 8px 0; }
+.codigo-revelado {
+  font-size: 32px; font-weight: 900; letter-spacing: 8px;
+  color: #5DCAA5; background: rgba(93,202,165,0.1);
+  border: 2px solid #1D9E75; border-radius: 12px;
+  padding: 12px 28px; margin: 10px 0;
+}
+
+/* ── ESTRELLITAS CONTADOR ── */
+.stars { font-size: 20px; text-align: center; margin-top: 8px; }
+
+/* ── PIZARRA PISTAS ── */
+.clue-board {
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 12px; padding: 14px 18px;
+  margin-top: 14px; width: 100%;
+}
+.clue-board h3 { font-size: 13px; color: rgba(255,255,255,0.4); font-weight: 600; letter-spacing: 1px; margin-bottom: 10px; text-transform: uppercase; }
+.clue-item {
+  display: flex; align-items: center; gap: 10px;
+  font-size: 13px; color: rgba(255,255,255,0.5);
+  padding: 5px 0; border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+.clue-item:last-child { border-bottom: none; }
+.clue-item.found { color: #5DCAA5; font-weight: 600; }
+.clue-lock { font-size: 15px; }
+</style>
+</head>
+<body>
+
+<div class="field-bg"></div>
+<div class="field-lines"></div>
+
+<!-- ══════════════════════════════════════════════
+     PANTALLA 0 · INTRO
+══════════════════════════════════════════════ -->
+<div class="screen active" id="s0">
+  <div class="card" style="text-align:center; max-width:500px;">
+    <div style="font-size:64px; margin-bottom:12px;">🔒⚽</div>
+    <h1>¡La Copa del Mundo<br>ha sido robada!</h1>
+    <p style="margin:14px 0 8px; text-align:center;">
+      Un agente misterioso ha escondido la copa en una <strong style="color:#5DCAA5">caja con combinación</strong>.
+      Para abrirla necesitas superar <strong style="color:#5DCAA5">5 retos</strong> de fútbol y reunir los 4 dígitos del código secreto.
+    </p>
+    <p class="subtitle">¿Eres suficientemente crack para rescatar la copa?</p>
+    <div class="clue-board" id="intro-clues">
+      <h3>🔐 Dígitos encontrados</h3>
+      <div class="clue-item" id="ci0"><span class="clue-lock">🔒</span> Dígito 1 — bloqueado</div>
+      <div class="clue-item" id="ci1"><span class="clue-lock">🔒</span> Dígito 2 — bloqueado</div>
+      <div class="clue-item" id="ci2"><span class="clue-lock">🔒</span> Dígito 3 — bloqueado</div>
+      <div class="clue-item" id="ci3"><span class="clue-lock">🔒</span> Dígito 4 — bloqueado</div>
+    </div>
+    <br>
+    <button class="btn btn-primary" onclick="goTo('s1')">🏆 ¡Empezar la misión!</button>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════
+     PANTALLA 1 · RETO 1: OPCIÓN MÚLTIPLE
+══════════════════════════════════════════════ -->
+<div class="screen" id="s1">
+  <div class="card">
+    <div class="progress-bar" id="prog1"></div>
+    <div class="reto-badge">⚡ Reto 1 de 5 · Preguntas rápidas</div>
+    <h2>¿Cuánto sabes de fútbol?</h2>
+    <p class="subtitle" style="margin-bottom:18px;">Responde correctamente las 3 preguntas para obtener el primer dígito.</p>
+    <div id="r1-content"></div>
+    <div class="feedback" id="r1-fb"></div>
+    <div class="stars" id="r1-stars"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════
+     PANTALLA 2 · RETO 2: CÓDIGO CIFRADO
+══════════════════════════════════════════════ -->
+<div class="screen" id="s2">
+  <div class="card">
+    <div class="progress-bar" id="prog2"></div>
+    <div class="reto-badge">🔎 Reto 2 de 5 · Descifra el código</div>
+    <h2>El mensaje cifrado</h2>
+    <div id="r2-content"></div>
+    <div class="feedback" id="r2-fb"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════
+     PANTALLA 3 · RETO 3: ORDENAR
+══════════════════════════════════════════════ -->
+<div class="screen" id="s3">
+  <div class="card">
+    <div class="progress-bar" id="prog3"></div>
+    <div class="reto-badge">📋 Reto 3 de 5 · Ordena la lista</div>
+    <h2>Campeones mundiales en orden</h2>
+    <div id="r3-content"></div>
+    <div class="feedback" id="r3-fb"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════
+     PANTALLA 4 · RETO 4: EMPAREJAR
+══════════════════════════════════════════════ -->
+<div class="screen" id="s4">
+  <div class="card">
+    <div class="progress-bar" id="prog4"></div>
+    <div class="reto-badge">🔗 Reto 4 de 5 · Empareja</div>
+    <h2>Jugador y selección</h2>
+    <p style="margin-bottom:14px; font-size:14px; color:rgba(255,255,255,0.6);">Une cada jugador con su selección nacional.</p>
+    <div id="r4-content"></div>
+    <div class="feedback" id="r4-fb"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════
+     PANTALLA 5 · RETO 5: ACERTIJO
+══════════════════════════════════════════════ -->
+<div class="screen" id="s5">
+  <div class="card">
+    <div class="progress-bar" id="prog5"></div>
+    <div class="reto-badge">🧩 Reto 5 de 5 · Acertijo final</div>
+    <h2>El acertijo del portero</h2>
+    <div id="r5-content"></div>
+    <div class="feedback" id="r5-fb"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════
+     PANTALLA 6 · CAJA FINAL
+══════════════════════════════════════════════ -->
+<div class="screen" id="s6">
+  <div class="card" style="text-align:center;">
+    <div class="progress-bar" id="prog6"></div>
+    <div class="reto-badge">🔐 ¡Abre la caja!</div>
+    <h2 style="text-align:center; margin-bottom:4px;">Tienes todos los dígitos</h2>
+    <p class="subtitle" style="margin-bottom:18px;">Introduce el código de 4 dígitos para abrir la caja y rescatar la copa.</p>
+    <div class="box-container">
+      <div style="font-size:72px; animation: bounce 1.4s infinite alternate;">🔒</div>
+      <div class="clue-board" style="margin-top:0;">
+        <h3>📋 Tu código — recuérdalo</h3>
+        <div id="final-clues" style="display:flex; gap:12px; justify-content:center; margin-top:8px;"></div>
+      </div>
+      <div class="combo-inputs">
+        <input class="combo-digit" id="d0" maxlength="1" type="text" inputmode="numeric" pattern="[0-9]" oninput="onDigit(0)" onkeydown="onDigitKey(event,0)">
+        <input class="combo-digit" id="d1" maxlength="1" type="text" inputmode="numeric" pattern="[0-9]" oninput="onDigit(1)" onkeydown="onDigitKey(event,1)">
+        <input class="combo-digit" id="d2" maxlength="1" type="text" inputmode="numeric" pattern="[0-9]" oninput="onDigit(2)" onkeydown="onDigitKey(event,2)">
+        <input class="combo-digit" id="d3" maxlength="1" type="text" inputmode="numeric" pattern="[0-9]" oninput="onDigit(3)" onkeydown="onDigitKey(event,3)">
+      </div>
+      <div class="feedback" id="final-fb"></div>
+      <button class="btn btn-primary" onclick="checkFinal()">🔓 ¡Abrir la caja!</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════
+     PANTALLA 7 · VICTORIA
+══════════════════════════════════════════════ -->
+<div class="screen" id="s7">
+  <div class="card" style="text-align:center;">
+    <div class="trofeo">🏆</div>
+    <h1>¡Copa rescatada!</h1>
+    <p style="margin: 10px auto; max-width:360px; text-align:center; color:rgba(255,255,255,0.7);">
+      Eres un auténtico crack del fútbol. Has superado los 5 retos y has abierto la caja. ¡La Copa del Mundo está a salvo!
+    </p>
+    <div class="codigo-revelado" id="final-code-show"></div>
+    <div class="stars" id="final-stars" style="font-size:28px; margin:10px 0;"></div>
+    <div style="margin-top:16px; display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">
+      <button class="btn btn-primary" onclick="restart()">🔄 Jugar de nuevo</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════
+// DATOS DEL JUEGO
+// ══════════════════════════════════════════════
+
+// Los 4 dígitos del código final (uno por reto relevante)
+const CODE = ['7','4','1','9'];
+const foundDigits = [null, null, null, null];
+let totalErrors = 0;
+
+// ── RETO 1: 3 preguntas de opción múltiple ──
+const R1_QUESTIONS = [
+  {
+    q: '¿Cuántos goles marcó Ronaldo (Brasil) en el Mundial de 2002?',
+    opts: ['6','7','8','5'],
+    ans: 1,
+    digit: null
+  },
+  {
+    q: '¿Qué país ha ganado más Copas del Mundo?',
+    opts: ['Alemania','Argentina','Brasil','Italia'],
+    ans: 2,
+    digit: null
+  },
+  {
+    q: '¿En qué año ganó España su primera Copa del Mundo?',
+    opts: ['2006','2010','2014','2002'],
+    ans: 1,
+    digit: null,
+    reveal: true  // esta revela el dígito
+  }
+];
+let r1Index = 0;
+let r1Correct = 0;
+
+// ── RETO 2: Mensaje cifrado (número de letras) ──
+// Pista: "El dorsal de Cristiano en el Real Madrid" → 7
+const R2 = {
+  pista: `Un célebre jugador portugués llevó este dorsal en el Real Madrid. Todos sus fans lo conocen. ¿Qué número es?`,
+  hint: '💡 Pista: Es el número que llevó Cristiano Ronaldo en su primera etapa en el Real Madrid.',
+  answer: '7',
+  digit: 0   // dígito que desbloquea
+};
+
+// ── RETO 3: Ordenar campeones mundiales ──
+// Orden correcto: Francia(1998) → Brasil(2002) → Italia(2006) → España(2010)
+const R3 = {
+  items: ['🇧🇷 Brasil — 2002','🇫🇷 Francia — 1998','🇪🇸 España — 2010','🇮🇹 Italia — 2006'],
+  correct: ['🇫🇷 Francia — 1998','🇧🇷 Brasil — 2002','🇮🇹 Italia — 2006','🇪🇸 España — 2010'],
+  digit: 1
+};
+let r3Order = [];
+
+// ── RETO 4: Emparejar jugador / selección ──
+const R4 = {
+  pairs: [
+    { left:'Lionel Messi',     right:'Argentina' },
+    { left:'Kylian Mbappé',    right:'Francia' },
+    { left:'Vinicius Jr.',     right:'Brasil' },
+    { left:'Pedri',            right:'España' },
+  ],
+  digit: 2
+};
+let r4Selected = { left: null, right: null };
+let r4Matched  = 0;
+
+// ── RETO 5: Acertijo ──
+// "Soy el portero más laureado de España, mi apellido es también un instrumento musical" → CASILLAS → pero queremos un dígito
+// Pregunta: "En un partido hay 11 jugadores por equipo. ¿Cuántos hay en total en el campo? Escribe solo la cifra de las unidades."
+const R5 = {
+  riddle: `Soy guardameta, paro penaltis y sueños ajenos.<br>En un partido, hay <strong style="color:#5DCAA5">11 jugadores</strong> por equipo en el campo.<br>¿Cuántos jugadores hay en total en el campo? <br><span style="color:rgba(255,255,255,0.5); font-size:13px;">Escribe sólo la cifra de las unidades del resultado.</span>`,
+  hint: '💡 11 + 11 = 22 jugadores en total. La cifra de las unidades es...',
+  answer: '2',
+  digit: 3
+};
+
+// ══════════════════════════════════════════════
+// NAVEGACIÓN
+// ══════════════════════════════════════════════
+function goTo(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  if (id === 's1') initR1();
+  if (id === 's2') initR2();
+  if (id === 's3') initR3();
+  if (id === 's4') initR4();
+  if (id === 's5') initR5();
+  if (id === 's6') initFinal();
+  if (id === 's7') initWin();
+  updateIntroClues();
+}
+
+function buildProgress(containerId, current) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  const icons = ['⚡','🔎','📋','🔗','🧩','🔐'];
+  el.innerHTML = '';
+  for (let i = 0; i < 5; i++) {
+    const d = document.createElement('div');
+    d.className = 'step-dot' + (i < current ? ' done' : i === current ? ' active' : '');
+    d.textContent = i < current ? '✓' : icons[i];
+    el.appendChild(d);
+  }
+}
+
+// ══════════════════════════════════════════════
+// RETO 1 — Opción múltiple
+// ══════════════════════════════════════════════
+function initR1() {
+  buildProgress('prog1', 0);
+  r1Index = 0; r1Correct = 0;
+  renderR1();
+}
+
+function renderR1() {
+  const c = document.getElementById('r1-content');
+  const q = R1_QUESTIONS[r1Index];
+  document.getElementById('r1-fb').textContent = '';
+  document.getElementById('r1-fb').className = 'feedback';
+  document.getElementById('r1-stars').textContent = '⚽'.repeat(r1Correct) + '⬜'.repeat(3 - r1Correct - (r1Index < 3 ? 0 : 0));
+
+  c.innerHTML = `
+    <div class="question-text">${r1Index + 1}/3 — ${q.q}</div>
+    <div class="options" id="opts1">
+      ${q.opts.map((o,i) => `<button class="opt-btn" onclick="answerR1(${i})">${o}</button>`).join('')}
+    </div>
+  `;
+}
+
+function answerR1(i) {
+  const q = R1_QUESTIONS[r1Index];
+  const btns = document.querySelectorAll('#opts1 .opt-btn');
+  btns.forEach(b => b.classList.add('disabled'));
+
+  const fb = document.getElementById('r1-fb');
+  if (i === q.ans) {
+    btns[i].classList.add('correct');
+    r1Correct++;
+    fb.textContent = '✅ ¡Correcto!';
+    fb.className = 'feedback ok';
+  } else {
+    btns[i].classList.add('wrong');
+    btns[q.ans].classList.add('correct');
+    totalErrors++;
+    fb.textContent = `❌ Era: ${q.opts[q.ans]}`;
+    fb.className = 'feedback err';
+  }
+
+  document.getElementById('r1-stars').textContent = '⚽'.repeat(r1Correct) + '⬜'.repeat(3 - r1Correct);
+
+  setTimeout(() => {
+    r1Index++;
+    if (r1Index < R1_QUESTIONS.length) {
+      renderR1();
+    } else {
+      unlockDigit(0, CODE[0]);
+      document.getElementById('r1-content').innerHTML = `
+        <div style="text-align:center; padding: 10px 0;">
+          <div style="font-size:48px; margin-bottom:10px;">🎉</div>
+          <p style="color:#5DCAA5; font-size:16px; font-weight:700;">¡Reto 1 superado!</p>
+          <p style="margin:8px 0; color:rgba(255,255,255,0.7);">Has obtenido el dígito nº 1 del código.</p>
+          <div style="font-size:36px; font-weight:900; color:#5DCAA5; background:rgba(93,202,165,0.1); border:2px solid #1D9E75; border-radius:10px; padding:10px 24px; display:inline-block; margin:10px 0; letter-spacing:6px;">${CODE[0]}</div>
+          <br><br>
+          <button class="btn btn-primary" onclick="goTo('s2')">Siguiente reto →</button>
+        </div>`;
+      document.getElementById('r1-fb').textContent = '';
+    }
+  }, 1200);
+}
+
+// ══════════════════════════════════════════════
+// RETO 2 — Número descifrado
+// ══════════════════════════════════════════════
+let r2Attempts = 0;
+function initR2() {
+  buildProgress('prog2', 1);
+  r2Attempts = 0;
+  document.getElementById('r2-fb').textContent = '';
+  document.getElementById('r2-fb').className = 'feedback';
+  document.getElementById('r2-content').innerHTML = `
+    <p style="margin-bottom:14px;">${R2.pista}</p>
+    <div class="pista-box" id="r2-hint">${R2.hint}</div>
+    <div class="code-input-wrap">
+      <input class="code-input" id="r2-inp" maxlength="2" placeholder="?" oninput="this.value=this.value.replace(/[^0-9]/g,'')" onkeydown="if(event.key==='Enter') checkR2()">
+      <button class="btn btn-primary" style="padding:12px 20px;" onclick="checkR2()">✓</button>
+    </div>
+    <div class="intentos" id="r2-intentos">Intentos: 0 / 3 — si fallas 2 veces, aparecerá la pista</div>
+    <div style="text-align:center; margin-top:6px;">
+      <button class="btn btn-secondary" style="font-size:12px; padding:7px 16px;" onclick="showR2Hint()">💡 Pista</button>
+    </div>
+  `;
+}
+
+function showR2Hint() {
+  document.getElementById('r2-hint').classList.add('visible');
+}
+
+function checkR2() {
+  const val = document.getElementById('r2-inp').value.trim();
+  const fb  = document.getElementById('r2-fb');
+  r2Attempts++;
+  if (r2Attempts >= 2) showR2Hint();
+  document.getElementById('r2-intentos').textContent = `Intentos: ${r2Attempts} / 3`;
+
+  if (val === R2.answer) {
+    fb.textContent = '✅ ¡Correcto! Es el ' + R2.answer;
+    fb.className = 'feedback ok';
+    unlockDigit(1, CODE[1]);
+    setTimeout(() => {
+      document.getElementById('r2-content').innerHTML = `
+        <div style="text-align:center; padding:10px 0;">
+          <div style="font-size:48px; margin-bottom:10px;">🔓</div>
+          <p style="color:#5DCAA5; font-size:16px; font-weight:700;">¡Reto 2 superado!</p>
+          <p style="margin:8px 0; color:rgba(255,255,255,0.7);">Has obtenido el dígito nº 2 del código.</p>
+          <div style="font-size:36px; font-weight:900; color:#5DCAA5; background:rgba(93,202,165,0.1); border:2px solid #1D9E75; border-radius:10px; padding:10px 24px; display:inline-block; margin:10px 0; letter-spacing:6px;">${CODE[1]}</div>
+          <br><br>
+          <button class="btn btn-primary" onclick="goTo('s3')">Siguiente reto →</button>
+        </div>`;
+      fb.textContent = '';
+    }, 900);
+  } else {
+    totalErrors++;
+    const inp = document.getElementById('r2-inp');
+    inp.classList.add('error');
+    setTimeout(() => inp.classList.remove('error'), 400);
+    fb.textContent = r2Attempts >= 3 ? `❌ Era el ${R2.answer}. ¡Revisa la pista!` : '❌ Inténtalo de nuevo.';
+    fb.className = 'feedback err';
+    if (r2Attempts >= 3) {
+      setTimeout(() => {
+        unlockDigit(1, CODE[1]);
+        document.getElementById('r2-content').innerHTML = `
+          <div style="text-align:center; padding:10px 0;">
+            <p style="color:#FAC775;">Se acabaron los intentos, pero el reto continúa.</p>
+            <div style="font-size:36px; font-weight:900; color:#5DCAA5; background:rgba(93,202,165,0.1); border:2px solid #1D9E75; border-radius:10px; padding:10px 24px; display:inline-block; margin:14px 0; letter-spacing:6px;">${CODE[1]}</div>
+            <br><br>
+            <button class="btn btn-primary" onclick="goTo('s3')">Siguiente reto →</button>
+          </div>`;
+        fb.textContent = '';
+      }, 1500);
+    }
+  }
+}
+
+// ══════════════════════════════════════════════
+// RETO 3 — Ordenar arrastrando
+// ══════════════════════════════════════════════
+let dragSrc = null;
+function initR3() {
+  buildProgress('prog3', 2);
+  r3Order = [...R3.items].sort(() => Math.random() - 0.5);
+  document.getElementById('r3-fb').textContent = '';
+  document.getElementById('r3-fb').className = 'feedback';
+  renderR3();
+}
+
+function renderR3() {
+  const c = document.getElementById('r3-content');
+  c.innerHTML = `
+    <p style="margin-bottom:12px; font-size:14px; color:rgba(255,255,255,0.6);">
+      Arrastra y ordena de <strong style="color:#fff">más antiguo</strong> a <strong style="color:#fff">más reciente</strong> estos campeones mundiales.
+    </p>
+    <div class="sort-items" id="sort-list">
+      ${r3Order.map((item,i) => `
+        <div class="sort-item" draggable="true" data-i="${i}"
+             ondragstart="dStart(event,${i})" ondragover="dOver(event)" ondrop="dDrop(event,${i})" ondragend="dEnd()">
+          <span class="sort-handle">⠿</span>
+          <span>${item}</span>
+        </div>`).join('')}
+    </div>
+    <div style="text-align:center; margin-top:10px;">
+      <button class="btn btn-primary" onclick="checkR3()">✅ Comprobar orden</button>
+    </div>
+  `;
+}
+
+function dStart(e, i) { dragSrc = i; e.currentTarget.classList.add('dragging'); }
+function dOver(e)     { e.preventDefault(); }
+function dEnd()       { document.querySelectorAll('.sort-item').forEach(el => el.classList.remove('dragging')); }
+function dDrop(e, i)  {
+  e.preventDefault();
+  if (dragSrc === null || dragSrc === i) return;
+  const tmp = r3Order[dragSrc];
+  r3Order[dragSrc] = r3Order[i];
+  r3Order[i] = tmp;
+  dragSrc = null;
+  renderR3();
+}
+
+function checkR3() {
+  const ok = r3Order.every((v,i) => v === R3.correct[i]);
+  const fb = document.getElementById('r3-fb');
+  if (ok) {
+    fb.textContent = '✅ ¡Orden correcto!';
+    fb.className = 'feedback ok';
+    unlockDigit(2, CODE[2]);
+    setTimeout(() => {
+      document.getElementById('r3-content').innerHTML = `
+        <div style="text-align:center; padding:10px 0;">
+          <div style="font-size:48px; margin-bottom:10px;">📋</div>
+          <p style="color:#5DCAA5; font-size:16px; font-weight:700;">¡Reto 3 superado!</p>
+          <div style="font-size:36px; font-weight:900; color:#5DCAA5; background:rgba(93,202,165,0.1); border:2px solid #1D9E75; border-radius:10px; padding:10px 24px; display:inline-block; margin:10px 0; letter-spacing:6px;">${CODE[2]}</div>
+          <br><br>
+          <button class="btn btn-primary" onclick="goTo('s4')">Siguiente reto →</button>
+        </div>`;
+      fb.textContent = '';
+    }, 900);
+  } else {
+    totalErrors++;
+    fb.textContent = '❌ El orden no es correcto. ¡Inténtalo de nuevo!';
+    fb.className = 'feedback err';
+  }
+}
+
+// ══════════════════════════════════════════════
+// RETO 4 — Emparejar
+// ══════════════════════════════════════════════
+let r4Pairs, r4Matched2;
+function initR4() {
+  buildProgress('prog4', 3);
+  r4Selected = { left: null, right: null };
+  r4Matched2 = 0;
+  r4Pairs = R4.pairs.map(p => ({ ...p, matched: false }));
+  document.getElementById('r4-fb').textContent = '';
+  document.getElementById('r4-fb').className = 'feedback';
+  renderR4();
+}
+
+function renderR4() {
+  const shuffledRight = [...r4Pairs].sort(() => Math.random() - 0.5);
+  const c = document.getElementById('r4-content');
+  c.innerHTML = `
+    <div class="match-grid">
+      <div class="match-col" id="ml">
+        ${r4Pairs.map((p,i) => `<div class="match-item match-left${p.matched?' matched':''}" id="ml${i}" onclick="selectMatch('left',${i})">${p.left}</div>`).join('')}
+      </div>
+      <div class="match-col" id="mr">
+        ${shuffledRight.map((p,i) => {
+          const orig = r4Pairs.findIndex(q => q.right === p.right);
+          return `<div class="match-item match-right${p.matched?' matched':''}" id="mr${orig}" data-orig="${orig}" onclick="selectMatch('right',${orig})">${p.right}</div>`;
+        }).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function selectMatch(side, idx) {
+  if (r4Pairs[idx] && r4Pairs[idx].matched) return;
+  r4Selected[side] = idx;
+
+  document.querySelectorAll('.match-left').forEach(el => el.classList.remove('selected'));
+  document.querySelectorAll('.match-right').forEach(el => el.classList.remove('selected'));
+
+  if (r4Selected.left !== null) document.getElementById('ml' + r4Selected.left)?.classList.add('selected');
+  if (r4Selected.right !== null) document.getElementById('mr' + r4Selected.right)?.classList.add('selected');
+
+  if (r4Selected.left !== null && r4Selected.right !== null) {
+    const fb = document.getElementById('r4-fb');
+    if (r4Selected.left === r4Selected.right) {
+      r4Pairs[r4Selected.left].matched = true;
+      r4Matched2++;
+      fb.textContent = '✅ ¡Pareja correcta!';
+      fb.className = 'feedback ok';
+      if (r4Matched2 === r4Pairs.length) {
+        unlockDigit(3, CODE[3]);
+        setTimeout(() => {
+          document.getElementById('r4-content').innerHTML = `
+            <div style="text-align:center; padding:10px 0;">
+              <div style="font-size:48px; margin-bottom:10px;">🔗</div>
+              <p style="color:#5DCAA5; font-size:16px; font-weight:700;">¡Reto 4 superado!</p>
+              <div style="font-size:36px; font-weight:900; color:#5DCAA5; background:rgba(93,202,165,0.1); border:2px solid #1D9E75; border-radius:10px; padding:10px 24px; display:inline-block; margin:10px 0; letter-spacing:6px;">${CODE[3]}</div>
+              <br><br>
+              <button class="btn btn-primary" onclick="goTo('s5')">Último reto →</button>
+            </div>`;
+          fb.textContent = '';
+        }, 800);
+      }
+    } else {
+      totalErrors++;
+      fb.textContent = '❌ No coinciden. Inténtalo de nuevo.';
+      fb.className = 'feedback err';
+      const lEl = document.getElementById('ml' + r4Selected.left);
+      const rEl = document.getElementById('mr' + r4Selected.right);
+      [lEl, rEl].forEach(el => { if(el){ el.classList.add('wrong-flash'); setTimeout(() => el.classList.remove('wrong-flash'), 400); } });
+    }
+    r4Selected = { left: null, right: null };
+    setTimeout(() => { renderR4(); }, 450);
+  }
+}
+
+// ══════════════════════════════════════════════
+// RETO 5 — Acertijo
+// ══════════════════════════════════════════════
+let r5Attempts = 0;
+function initR5() {
+  buildProgress('prog5', 4);
+  r5Attempts = 0;
+  document.getElementById('r5-fb').textContent = '';
+  document.getElementById('r5-fb').className = 'feedback';
+  document.getElementById('r5-content').innerHTML = `
+    <div style="background:rgba(255,255,255,0.04); border-radius:10px; padding:16px 18px; margin-bottom:16px; font-size:16px; color:#fff; line-height:1.8; text-align:center;">
+      ${R5.riddle}
+    </div>
+    <div class="pista-box" id="r5-hint">${R5.hint}</div>
+    <div class="code-input-wrap">
+      <input class="code-input" id="r5-inp" maxlength="1" placeholder="?" inputmode="numeric" oninput="this.value=this.value.replace(/[^0-9]/g,'')" onkeydown="if(event.key==='Enter') checkR5()">
+      <button class="btn btn-primary" style="padding:12px 20px;" onclick="checkR5()">✓</button>
+    </div>
+    <div style="text-align:center; margin-top:6px;">
+      <button class="btn btn-secondary" style="font-size:12px; padding:7px 16px;" onclick="document.getElementById('r5-hint').classList.add('visible')">💡 Pista</button>
+    </div>
+  `;
+}
+
+function checkR5() {
+  const val = document.getElementById('r5-inp').value.trim();
+  const fb  = document.getElementById('r5-fb');
+  r5Attempts++;
+  if (r5Attempts >= 2) document.getElementById('r5-hint').classList.add('visible');
+
+  if (val === R5.answer) {
+    fb.textContent = '✅ ¡Correcto! La cifra de las unidades de 22 es 2.';
+    fb.className = 'feedback ok';
+    // El reto 5 no da dígito nuevo, refuerza
+    setTimeout(() => {
+      document.getElementById('r5-content').innerHTML = `
+        <div style="text-align:center; padding:10px 0;">
+          <div style="font-size:48px; margin-bottom:10px;">🧩</div>
+          <p style="color:#5DCAA5; font-size:16px; font-weight:700;">¡Todos los retos superados!</p>
+          <p style="color:rgba(255,255,255,0.7); margin:8px 0;">Tienes los 4 dígitos. ¡Ve a abrir la caja!</p>
+          <br>
+          <button class="btn btn-primary" onclick="goTo('s6')">🔐 Abrir la caja →</button>
+        </div>`;
+      fb.textContent = '';
+    }, 900);
+  } else {
+    totalErrors++;
+    const inp = document.getElementById('r5-inp');
+    inp.classList.add('error');
+    setTimeout(() => inp.classList.remove('error'), 400);
+    fb.textContent = r5Attempts >= 3 ? `❌ Era "${R5.answer}". ¡Pista: 11+11=22, unidades = 2!` : '❌ Inténtalo de nuevo.';
+    fb.className = 'feedback err';
+    if (r5Attempts >= 3) {
+      setTimeout(() => {
+        document.getElementById('r5-content').innerHTML = `
+          <div style="text-align:center; padding:10px 0;">
+            <p style="color:#FAC775; margin-bottom:10px;">La respuesta era ${R5.answer}. ¡Sigue adelante!</p>
+            <button class="btn btn-primary" onclick="goTo('s6')">🔐 Abrir la caja →</button>
+          </div>`;
+        fb.textContent = '';
+      }, 1500);
+    }
+  }
+}
+
+// ══════════════════════════════════════════════
+// CAJA FINAL
+// ══════════════════════════════════════════════
+function initFinal() {
+  buildProgress('prog6', 5);
+  // Mostrar dígitos encontrados
+  const fc = document.getElementById('final-clues');
+  fc.innerHTML = CODE.map((d, i) => `
+    <div style="background:rgba(93,202,165,0.12); border:2px solid #1D9E75; border-radius:10px; padding:10px 16px; text-align:center; min-width:64px;">
+      <div style="font-size:11px; color:rgba(255,255,255,0.4); margin-bottom:4px;">Dígito ${i+1}</div>
+      <div style="font-size:26px; font-weight:900; color:#5DCAA5; letter-spacing:2px;">${foundDigits[i] || '?'}</div>
+    </div>`).join('');
+  document.getElementById('final-fb').textContent = '';
+  ['d0','d1','d2','d3'].forEach(id => {
+    const el = document.getElementById(id);
+    if(el){ el.value=''; el.className='combo-digit'; }
+  });
+}
+
+function onDigit(i) {
+  const el = document.getElementById('d'+i);
+  el.value = el.value.replace(/[^0-9]/g,'');
+  if (el.value.length === 1 && i < 3) {
+    setTimeout(() => document.getElementById('d'+(i+1)).focus(), 30);
+  }
+}
+
+function onDigitKey(e, i) {
+  if (e.key === 'Backspace' && document.getElementById('d'+i).value === '' && i > 0) {
+    document.getElementById('d'+(i-1)).focus();
+  }
+  if (e.key === 'Enter') checkFinal();
+}
+
+function checkFinal() {
+  const entered = ['d0','d1','d2','d3'].map(id => document.getElementById(id).value).join('');
+  const correct = CODE.join('');
+  const fb = document.getElementById('final-fb');
+
+  if (entered === correct) {
+    fb.textContent = '🔓 ¡Código correcto!';
+    fb.className = 'feedback ok';
+    setTimeout(() => goTo('s7'), 700);
+  } else {
+    totalErrors++;
+    fb.textContent = '❌ Código incorrecto. Revisa tus dígitos.';
+    fb.className = 'feedback err';
+    ['d0','d1','d2','d3'].forEach((id,i) => {
+      const el = document.getElementById(id);
+      if(el){ el.className='combo-digit' + (entered[i] !== correct[i] ? ' error' : ''); }
+    });
+    setTimeout(() => {
+      ['d0','d1','d2','d3'].forEach(id => {
+        const el = document.getElementById(id);
+        if(el) el.className = 'combo-digit';
+      });
+    }, 600);
+  }
+}
+
+// ══════════════════════════════════════════════
+// VICTORIA
+// ══════════════════════════════════════════════
+function initWin() {
+  document.getElementById('final-code-show').textContent = '🔢 ' + CODE.join(' - ');
+  const stars = totalErrors === 0 ? 3 : totalErrors <= 3 ? 2 : 1;
+  document.getElementById('final-stars').textContent = '⭐'.repeat(stars) + '☆'.repeat(3-stars);
+}
+
+// ══════════════════════════════════════════════
+// UTILIDADES
+// ══════════════════════════════════════════════
+function unlockDigit(slot, digit) {
+  foundDigits[slot] = digit;
+  updateIntroClues();
+}
+
+function updateIntroClues() {
+  const labels = ['Reto 1 completado ✓','Reto 2 completado ✓','Reto 3 completado ✓','Reto 4 completado ✓'];
+  for (let i = 0; i < 4; i++) {
+    const el = document.getElementById('ci'+i);
+    if (!el) continue;
+    if (foundDigits[i]) {
+      el.innerHTML = `<span class="clue-lock">🔓</span> Dígito ${i+1}: <strong style="color:#5DCAA5; font-size:18px; letter-spacing:2px;">${foundDigits[i]}</strong> — ${labels[i]}`;
+      el.classList.add('found');
+    }
+  }
+}
+
+function restart() {
+  foundDigits.fill(null);
+  totalErrors = 0;
+  goTo('s0');
+}
+</script>
+</body>
+</html>
